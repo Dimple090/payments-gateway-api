@@ -1,5 +1,8 @@
 import logging
+import os
+import ssl
 from collections.abc import Generator
+from typing import Any
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,12 +12,50 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Enforce utf8mb4 encoding and UTC session timezone so MySQL CURRENT_TIMESTAMP
-# matches Python datetime.now(timezone.utc) regardless of host OS timezone.
-MYSQL_CONNECT_ARGS = {
-    "charset": "utf8mb4",
-    "init_command": "SET time_zone = '+00:00'",
-}
+
+def build_mysql_connect_args(
+    *,
+    use_ssl: bool | None = None,
+    ssl_ca: str | None = None,
+    ssl_verify: bool | None = None,
+) -> dict[str, Any]:
+    """Build PyMySQL connect_args supporting UTF-8 MB4, UTC, timeouts, and SSL/TLS."""
+    # Enforce utf8mb4 encoding and UTC session timezone so MySQL CURRENT_TIMESTAMP
+    # matches Python datetime.now(timezone.utc) regardless of host OS timezone.
+    connect_args: dict[str, Any] = {
+        "charset": "utf8mb4",
+        "init_command": "SET time_zone = '+00:00'",
+        "connect_timeout": settings.DATABASE_CONNECT_TIMEOUT,
+    }
+
+    enable_ssl = settings.DATABASE_SSL if use_ssl is None else use_ssl
+    if not enable_ssl:
+        return connect_args
+
+    ca_path = settings.DATABASE_SSL_CA if ssl_ca is None else ssl_ca
+    verify_cert = settings.DATABASE_SSL_VERIFY if ssl_verify is None else ssl_verify
+
+    if ca_path:
+        ca_path = ca_path.strip()
+
+    if ca_path:
+        if not os.path.isfile(ca_path):
+            raise FileNotFoundError(
+                f"Configured DATABASE_SSL_CA file does not exist: {ca_path}"
+            )
+        ssl_context = ssl.create_default_context(cafile=ca_path)
+    else:
+        ssl_context = ssl.create_default_context()
+
+    if not verify_cert:
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+
+    connect_args["ssl"] = ssl_context
+    return connect_args
+
+
+MYSQL_CONNECT_ARGS = build_mysql_connect_args()
 
 engine = create_engine(
     settings.DATABASE_URL,

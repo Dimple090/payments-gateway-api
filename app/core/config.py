@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 20
     DATABASE_POOL_TIMEOUT: int = 30
     DATABASE_POOL_RECYCLE: int = 1800
+    DATABASE_CONNECT_TIMEOUT: int = 10
+    DATABASE_SSL: bool = False
+    DATABASE_SSL_CA: str | None = None
+    DATABASE_SSL_VERIFY: bool = True
 
     TEST_DATABASE_NAME: str | None = None
 
